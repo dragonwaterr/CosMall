@@ -2,7 +2,6 @@ package Midas.cosmeticshop.config.security;
 
 import Midas.cosmeticshop.jwt.JWTUtil;
 import Midas.cosmeticshop.jwt.JWTFilter;
-import Midas.cosmeticshop.oauth2.CustomSuccessHandler;
 import Midas.cosmeticshop.repository.user.BaseUserRepository;
 //import Midas.cosmeticshop.service.CustomOAuth2UserService;
 import lombok.RequiredArgsConstructor;
@@ -39,7 +38,6 @@ public class SecurityConfig {
     private final JWTUtil jwtUtil;
     private final BaseUserRepository baseUserRepository;
 //    private final CustomOAuth2UserService customOAuth2UserService;
-    private final CustomSuccessHandler customSuccessHandler;
 
     /**
      * AuthController 등에 주입하기 위해 AuthenticationManager를 빈으로 노출
