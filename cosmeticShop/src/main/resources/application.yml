@@ -1,0 +1,50 @@
+# 값은 모두 환경 변수 또는 cosmeticShop/.env 에서 읽는다 (.env.example 참고)
+# spring-dotenv 2.x 는 .env 항목을 "env." 접두사로 노출하며, 같은 이름의 OS 환경 변수가 있으면 그 값이 우선한다
+server:
+  port: ${env.SERVER_PORT:9000}
+  servlet:
+    session:
+      cookie:
+        same-site: None # 로컬환경에서 크로스-포트 요청에 쿠키를 포함할 수 있음
+
+spring:
+  main:
+    allow-bean-definition-overriding: true
+  datasource:
+    url: ${env.DB_URL}
+    driver-class-name: com.mysql.cj.jdbc.Driver
+    username: ${env.DB_USERNAME}
+    password: ${env.DB_PASSWORD}
+
+  jpa:
+    database-platform: org.hibernate.dialect.MySQLDialect
+    properties:
+      hibernate:
+        show-sql: true
+        format-sql: true
+    hibernate:
+      ddl-auto: ${env.JPA_DDL_AUTO:update} # 운영에서는 validate
+
+  jwt:
+    secretKey: ${env.JWT_SECRET}
+    refreshExpirationMs: ${env.JWT_REFRESH_EXPIRATION_MS:604800000} # 7일(밀리초)
+
+  mail:
+    host: ${env.MAIL_HOST:smtp.gmail.com}
+    port: ${env.MAIL_PORT:587}
+    username: ${env.MAIL_USERNAME:}
+    password: ${env.MAIL_PASSWORD:}
+    properties:
+      mail:
+        smtp:
+          auth: true
+          starttls:
+            enable: true
+
+iamport:
+  api:
+    key: ${env.IAMPORT_API_KEY}
+    secret: ${env.IAMPORT_API_SECRET}
+
+file:
+  upload-dir: ${env.FILE_UPLOAD_DIR:./uploads/images}
