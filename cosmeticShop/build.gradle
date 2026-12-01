@@ -19,6 +19,9 @@ configurations {
 	}
 }
 
+// Boot 3.4.4 기본 Testcontainers(1.20.x)는 Docker 29의 최소 API 버전에 맞지 않는다
+ext['testcontainers.version'] = '1.21.4'
+
 repositories {
 	mavenCentral()
 	maven { url 'https://jitpack.io' } // iamport maven 라이브러리를 받아오기 위한 세팅
@@ -61,6 +64,9 @@ dependencies {
 //	implementation 'org.springframework.boot:spring-boot-starter-jdbc'
 	testImplementation 'org.springframework.boot:spring-boot-starter-test' // 테스트 관련 의존성 - JUnit Jupiter 사용
 	testImplementation 'org.springframework.security:spring-security-test'
+	testImplementation 'org.springframework.boot:spring-boot-testcontainers'
+	testImplementation 'org.testcontainers:junit-jupiter'
+	testImplementation 'org.testcontainers:mysql'
 }
 
 tasks.named('test') {
