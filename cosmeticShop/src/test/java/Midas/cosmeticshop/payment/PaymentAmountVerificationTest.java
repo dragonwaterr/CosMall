@@ -14,7 +14,7 @@ class PaymentAmountVerificationTest extends PaymentScenarioSupport {
     void 카드결제_흐름에서_PG_금액이_주문_금액보다_적으면_결제를_인정하지_않는다() {
         OrderFixture order = createNormalOrder(50_000);
         String impUid = unique("imp");
-        String merchantUid = unique("mid");
+        String merchantUid = order.merchantUid();
         fakePaymentGateway.registerPaid(impUid, merchantUid, 1_000);   // 실제로는 1,000원만 결제
 
         // FE와 같은 순서로 호출하되, 금액은 실제 결제한 1,000원을 보낸다
@@ -33,7 +33,7 @@ class PaymentAmountVerificationTest extends PaymentScenarioSupport {
     void 확정_API에서_PG_금액이_주문_금액보다_적으면_결제를_인정하지_않는다() {
         OrderFixture order = createNormalOrder(50_000);
         String impUid = unique("imp");
-        String merchantUid = unique("mid");
+        String merchantUid = order.merchantUid();
         fakePaymentGateway.registerPaid(impUid, merchantUid, 1_000);
 
         requestVerify(order, impUid, merchantUid);

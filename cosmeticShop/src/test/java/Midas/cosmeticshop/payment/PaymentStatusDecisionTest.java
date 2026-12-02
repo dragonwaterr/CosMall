@@ -3,6 +3,7 @@ package Midas.cosmeticshop.payment;
 import org.junit.jupiter.api.Test;
 
 import java.math.BigDecimal;
+import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -31,7 +32,7 @@ class PaymentStatusDecisionTest extends PaymentScenarioSupport {
     void PG_상태가_paid가_아니면_금액이_맞아도_결제를_인정하지_않는다() {
         OrderFixture order = createNormalOrder(30_000);
         String impUid = unique("imp");
-        String merchantUid = unique("mid");
+        String merchantUid = order.merchantUid();
         fakePaymentGateway.register(new PgPayment(impUid, merchantUid, BigDecimal.valueOf(order.amount()), "ready"));
 
         createPaymentRecord(order, impUid, merchantUid, order.amount());
@@ -47,7 +48,7 @@ class PaymentStatusDecisionTest extends PaymentScenarioSupport {
         OrderFixture paidOrder = createNormalOrder(30_000);
         OrderFixture targetOrder = createNormalOrder(30_000);   // 같은 금액의 다른 주문
         String impUid = unique("imp");
-        fakePaymentGateway.registerPaid(impUid, unique("mid-of-paid-order"), paidOrder.amount());
+        fakePaymentGateway.registerPaid(impUid, paidOrder.merchantUid(), paidOrder.amount());
 
         // PG 결제의 merchant_uid와 다른 값을 보내 다른 주문에 붙이려는 요청
         requestVerify(targetOrder, impUid, unique("mid-of-target-order"));
@@ -56,5 +57,18 @@ class PaymentStatusDecisionTest extends PaymentScenarioSupport {
             "SELECT COUNT(*) FROM payment_history WHERE order_id = ? AND status IN ('PROCESSING', 'COMPLETED', 'paid', 'PAID')",
             Integer.class, targetOrder.orderId());
         assertThat(acceptedForTarget).as("다른 주문의 결제로 인정된 결제 기록 수").isZero();
+    }
+
+    @Test
+    void 다른_사용자의_주문은_결제를_확정할_수_없다() {
+        OrderFixture order = createNormalOrder(30_000);
+        String impUid = unique("imp");
+        fakePaymentGateway.registerPaid(impUid, order.merchantUid(), order.amount());
+        String otherUserToken = createUserAndGetToken();
+
+        Map<?, ?> response = requestVerify(otherUserToken, order, impUid, order.merchantUid());
+
+        assertThat(response.get("success")).as("다른 사용자의 확정 요청 결과").isEqualTo(false);
+        assertThat(paymentStatuses(impUid)).as("다른 사용자가 확정을 시도한 결제 기록").isEmpty();
     }
 }

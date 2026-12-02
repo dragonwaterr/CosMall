@@ -2,11 +2,13 @@ package Midas.cosmeticshop.support;
 
 import Midas.cosmeticshop.entity.GenderType;
 import Midas.cosmeticshop.entity.product.Product;
+import Midas.cosmeticshop.entity.product.ThumbnailImage;
 import Midas.cosmeticshop.entity.user.Company;
 import Midas.cosmeticshop.entity.user.User;
 import Midas.cosmeticshop.entity.user.UserRole;
 import Midas.cosmeticshop.jwt.JWTUtil;
 import Midas.cosmeticshop.repository.ProductRepository;
+import Midas.cosmeticshop.repository.ThumbnailImageRepository;
 import Midas.cosmeticshop.repository.user.CompanyRepository;
 import Midas.cosmeticshop.repository.user.UserRepository;
 import org.junit.jupiter.api.BeforeEach;
@@ -91,6 +93,9 @@ public abstract class IntegrationTestSupport {
     private ProductRepository productRepository;
 
     @Autowired
+    private ThumbnailImageRepository thumbnailImageRepository;
+
+    @Autowired
     private JWTUtil jwtUtil;
 
     private static final AtomicLong SEQUENCE = new AtomicLong();
@@ -122,7 +127,7 @@ public abstract class IntegrationTestSupport {
         return jwtUtil.createJwt("access", userId, UserRole.USER.name(), 600_000L);
     }
 
-    /* 판매 기업과 상품을 저장하고 상품 id를 반환한다 */
+    /* 판매 기업과 상품(썸네일 포함, 실제 상품 등록과 같은 형태)을 저장하고 상품 id를 반환한다 */
     protected Long createProduct(int price, int discountRate) {
         String companyUserId = unique("company");
         Company company = companyRepository.save(Company.builder()
@@ -134,7 +139,7 @@ public abstract class IntegrationTestSupport {
             .emailAddress(companyUserId + "@test.com")
             .approved(true)
             .build());
-        return productRepository.save(Product.builder()
+        Product product = productRepository.save(Product.builder()
             .company(company)
             .categoryId(1)
             .productName(unique("product"))
@@ -142,11 +147,22 @@ public abstract class IntegrationTestSupport {
             .stock(100)
             .discountRate(discountRate)
             .createdAt(LocalDateTime.now())
-            .build()).getId();
+            .build());
+        thumbnailImageRepository.save(ThumbnailImage.builder()
+            .product(product)
+            .imageUrl("/images/test.jpg")
+            .build());
+        return product.getId();
     }
 
     /* 현재 FE(Order.jsx)와 같은 형태로 주문을 생성하고 주문 id를 반환한다. 단가와 총액은 호출한 쪽이 정한다 */
     protected Long createOrder(String token, Long productId, int quantity, int unitPrice, int totalPrice) {
+        return ((Number) createOrderResponse(token, productId, quantity, unitPrice, totalPrice).get("orderId")).longValue();
+    }
+
+    /* 주문 생성 응답 본문. 개선 후에는 서버가 계산한 amount와 발급한 merchantUid가 함께 온다 */
+    @SuppressWarnings("rawtypes")
+    protected Map createOrderResponse(String token, Long productId, int quantity, int unitPrice, int totalPrice) {
         Map<String, Object> request = Map.of(
             "orderItemDTO", List.of(Map.of(
                 "productId", productId,
@@ -155,8 +171,7 @@ public abstract class IntegrationTestSupport {
                 "price", unitPrice)),
             "addressDTO", Map.of("city", "서울", "street", "테헤란로 1", "detail", "101호"),
             "totalPrice", totalPrice);
-        ResponseEntity<Map> response = postJson("/api/orders", token, request);
-        return ((Number) response.getBody().get("orderId")).longValue();
+        return postJson("/api/orders", token, request).getBody();
     }
 
     @SuppressWarnings("rawtypes")

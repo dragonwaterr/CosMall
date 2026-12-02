@@ -36,7 +36,7 @@ class PaymentConfirmConcurrencyTest extends PaymentScenarioSupport {
         for (int round = 1; round <= ROUNDS; round++) {
             OrderFixture order = createNormalOrder(30_000);
             String impUid = unique("imp");
-            String merchantUid = unique("mid");
+            String merchantUid = order.merchantUid();
             fakePaymentGateway.registerPaid(impUid, merchantUid, order.amount());
 
             List<Map<?, ?>> responses = sendConcurrently(() -> requestVerify(order, impUid, merchantUid));

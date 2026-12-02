@@ -12,16 +12,19 @@ abstract class PaymentScenarioSupport extends IntegrationTestSupport {
     /* 결제가 인정된 것으로 볼 수 있는 결제 기록 상태. 현재 흐름의 PROCESSING·COMPLETED, PG 상태 paid, 개선 후 PAID */
     static final Set<String> ACCEPTED_STATUSES = Set.of("PROCESSING", "COMPLETED", "paid", "PAID");
 
-    record OrderFixture(String token, Long orderId, int amount) {
+    record OrderFixture(String token, Long orderId, int amount, String merchantUid) {
     }
 
-    /* FE 규칙대로 정상 금액의 주문을 만든다 */
+    /* FE 규칙대로 정상 금액의 주문을 만든다. PG 결제는 주문의 merchantUid로 등록해야 정상 결제다 */
     OrderFixture createNormalOrder(int productPrice) {
         String token = createUserAndGetToken();
         Long productId = createProduct(productPrice, 0);
         int amount = PaymentTestPrices.orderTotal(productPrice, 1);
-        Long orderId = createOrder(token, productId, 1, productPrice, amount);
-        return new OrderFixture(token, orderId, amount);
+        Map<?, ?> response = createOrderResponse(token, productId, 1, productPrice, amount);
+        Long orderId = ((Number) response.get("orderId")).longValue();
+        // 서버가 주문 번호를 발급하지 않던 개선 전 코드에서는 임의 값을 쓴다
+        Object merchantUid = response.get("merchantUid");
+        return new OrderFixture(token, orderId, amount, merchantUid != null ? merchantUid.toString() : unique("mid"));
     }
 
     /* POST /api/payments: 결제창 콜백 직후 FE가 보내는 결제 기록 생성 요청. 결제 기록 id를 반환한다 */
@@ -57,7 +60,11 @@ abstract class PaymentScenarioSupport extends IntegrationTestSupport {
 
     /* POST /api/payments/verify: PG 조회 결과로 결제를 저장하는 확정 요청 */
     Map<?, ?> requestVerify(OrderFixture order, String impUid, String merchantUid) {
-        return postJson("/api/payments/verify", order.token(), Map.of(
+        return requestVerify(order.token(), order, impUid, merchantUid);
+    }
+
+    Map<?, ?> requestVerify(String token, OrderFixture order, String impUid, String merchantUid) {
+        return postJson("/api/payments/verify", token, Map.of(
             "imp_uid", impUid,
             "merchant_uid", merchantUid,
             "order_id", String.valueOf(order.orderId()))).getBody();
