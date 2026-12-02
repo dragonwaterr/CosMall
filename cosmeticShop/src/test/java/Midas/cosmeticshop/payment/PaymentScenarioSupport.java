@@ -75,6 +75,11 @@ abstract class PaymentScenarioSupport extends IntegrationTestSupport {
             "SELECT status FROM payment_history WHERE imp_uid = ?", String.class, impUid);
     }
 
+    String orderStatus(OrderFixture order) {
+        return jdbcTemplate.queryForObject(
+            "SELECT status FROM orders WHERE id = ?", String.class, order.orderId());
+    }
+
     int paymentRowCount(String impUid) {
         return jdbcTemplate.queryForObject(
             "SELECT COUNT(*) FROM payment_history WHERE imp_uid = ?", Integer.class, impUid);

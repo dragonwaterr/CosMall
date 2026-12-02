@@ -76,7 +76,7 @@ public class PaymentService {
         if (!PG_STATUS_PAID.equals(pgPayment.status())) {
             throw new PaymentConfirmException("PG 결제가 완료되지 않았습니다: " + pgPayment.status());
         }
-        if (!order.getMerchantUid().equals(pgPayment.merchantUid())) {
+        if (order.getMerchantUid() == null || !order.getMerchantUid().equals(pgPayment.merchantUid())) {
             throw new PaymentConfirmException("결제의 주문 번호가 주문과 다릅니다.");
         }
         if (pgPayment.amount().compareTo(BigDecimal.valueOf(order.getTotalPrice())) != 0) {
