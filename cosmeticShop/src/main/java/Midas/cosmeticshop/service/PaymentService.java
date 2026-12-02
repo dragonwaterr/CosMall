@@ -10,6 +10,7 @@ import Midas.cosmeticshop.payment.PaymentGatewayClient;
 import Midas.cosmeticshop.payment.PgPayment;
 import Midas.cosmeticshop.repository.OrderRepository;
 import Midas.cosmeticshop.repository.PaymentHistoryRepository;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.annotation.Transactional;
@@ -49,13 +50,27 @@ public class PaymentService {
     /**
      * 결제 확정. 클라이언트가 보낸 금액·상태는 쓰지 않고 PG 조회 결과로만 판단한다.
      * PG 상태가 paid이고, 금액이 서버에 저장된 주문 금액과 같고, merchant_uid가 주문의 것이어야 한다.
+     * 같은 imp_uid로 다시 요청하면 처음 확정한 결과를 그대로 반환한다.
      */
     public PaymentHistory confirmPayment(String userId, Long orderId, String impUid, String payMethod) {
-        return transactionTemplate.execute(status -> confirmInTransaction(userId, orderId, impUid, payMethod));
+        try {
+            return transactionTemplate.execute(status -> confirmInTransaction(userId, orderId, impUid, payMethod));
+        } catch (DataIntegrityViolationException e) {
+            // 같은 imp_uid를 동시에 확정한 다른 요청이 먼저 커밋했다(imp_uid UNIQUE). 그 결과를 반환한다
+            return transactionTemplate.execute(status -> {
+                Order order = findOwnedOrder(userId, orderId);
+                return findConfirmed(order, impUid).orElseThrow(() -> e);
+            });
+        }
     }
 
     private PaymentHistory confirmInTransaction(String userId, Long orderId, String impUid, String payMethod) {
         Order order = findOwnedOrder(userId, orderId);
+
+        Optional<PaymentHistory> confirmed = findConfirmed(order, impUid);
+        if (confirmed.isPresent()) {
+            return confirmed.get();
+        }
 
         PgPayment pgPayment = paymentGatewayClient.getPayment(impUid);
         if (!PG_STATUS_PAID.equals(pgPayment.status())) {
@@ -98,6 +113,12 @@ public class PaymentService {
             throw new PaymentConfirmException("주문한 사용자만 결제를 확정할 수 있습니다.");
         }
         return order;
+    }
+
+    private Optional<PaymentHistory> findConfirmed(Order order, String impUid) {
+        return paymentHistoryRepository.findByImpUid(impUid)
+            .filter(payment -> order.getId().equals(payment.getOrderId()))
+            .filter(payment -> PG_STATUS_PAID.equals(payment.getStatus()));
     }
 
     public Optional<PaymentHistory> getPaymentByOrderId(Long orderId) {
