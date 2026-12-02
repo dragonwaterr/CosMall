@@ -15,7 +15,7 @@ public interface PaymentHistoryRepository extends JpaRepository<PaymentHistory, 
 
     @Query(value = """
     SELECT DATE(p.created_at) as date, 
-           SUM(p.amount * oi.quantity) as total
+           SUM(oi.price * oi.quantity) as total
     FROM payment_history p
     INNER JOIN orders o ON p.order_id = o.id
     INNER JOIN order_items oi ON o.id = oi.order_id
@@ -35,7 +35,7 @@ public interface PaymentHistoryRepository extends JpaRepository<PaymentHistory, 
     @Query(value = """
     SELECT prod.id, prod.name, prod.price, 
            SUM(oi.quantity) as total_quantity,
-           SUM(p.amount * oi.quantity) as total_sales
+           SUM(oi.price * oi.quantity) as total_sales
     FROM payment_history p
     INNER JOIN orders o ON p.order_id = o.id
     INNER JOIN order_items oi ON o.id = oi.order_id
