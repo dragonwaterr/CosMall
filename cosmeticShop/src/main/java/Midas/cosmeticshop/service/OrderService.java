@@ -40,8 +40,12 @@ public class OrderService {
     private final UserRepository userRepository;
     private final CompanyRepository companyRepository;
 
+    private static final int SHIPPING_FEE = 2_500;
+    private static final int PROMOTION_PERCENT = 10;
+
+    /* 주문 금액은 상품 가격·할인율·배송비·프로모션으로 서버가 계산한다. 요청의 단가와 총액은 쓰지 않는다 */
     @Transactional
-    public Long createSingleOrder(List<OrderItemDTO> orderItemDTOs, AddressDTO addressDTO, int totalPrice) {
+    public Order createSingleOrder(List<OrderItemDTO> orderItemDTOs, AddressDTO addressDTO) {
         // 사용자 조회
         Authentication auth = SecurityContextHolder.getContext().getAuthentication();
         BaseUserDetails baseUserDetails = (BaseUserDetails) auth.getPrincipal();
@@ -51,6 +55,7 @@ public class OrderService {
         // 주문 생성
         Order order = new Order();
         List<OrderItemDTO> calculatedOrderItems = new ArrayList<>();
+        int itemsTotal = 0;
 
         // 각 주문 아이템 처리
         for (OrderItemDTO orderItemDTO : orderItemDTOs) {
@@ -58,7 +63,8 @@ public class OrderService {
                 .orElseThrow(() -> new RuntimeException("상품을 찾을 수 없습니다: " + orderItemDTO.getProductId()));
 
             int discountRate = product.getDiscountRate();
-            int discountedPrice = orderItemDTO.getPrice() * (100 - discountRate) / 100;
+            int discountedPrice = product.getPrice() * (100 - discountRate) / 100;
+            itemsTotal += discountedPrice * orderItemDTO.getQuantity();
 
             OrderItemDTO calculatedOrderItemDTO = OrderItemDTO.builder()
                 .productId(product.getId())
@@ -76,9 +82,12 @@ public class OrderService {
             order.getOrderItems().add(orderItem);
         }
 
+        int shippingFee = itemsTotal > 0 ? SHIPPING_FEE : 0;
+        int promotion = itemsTotal * PROMOTION_PERCENT / 100;
+
         // OrderDTO 생성
         OrderDTO orderDTO = OrderDTO.builder()
-            .totalPrice(totalPrice)
+            .totalPrice(itemsTotal + shippingFee - promotion)
             .city(addressDTO.getCity())
             .street(addressDTO.getStreet())
             .detail(addressDTO.getDetail())
@@ -88,13 +97,12 @@ public class OrderService {
         order = order.makeOrder(user, orderDTO);
         user.getOrders().add(order);
 
-        Order savedOrder = orderRepository.save(order);
-        return savedOrder.getId();
+        return orderRepository.save(order);
     }
 
     @Transactional
-    public void createOrders(List<OrderItemDTO> orderItemDTOList, AddressDTO addressDTO, int totalPrice) {
-        createSingleOrder(orderItemDTOList, addressDTO, totalPrice);
+    public void createOrders(List<OrderItemDTO> orderItemDTOList, AddressDTO addressDTO) {
+        createSingleOrder(orderItemDTOList, addressDTO);
     }
 
     @Transactional(readOnly = true)

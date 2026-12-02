@@ -16,15 +16,11 @@ public class OrderRequest {
     @Valid @NotNull
     private AddressDTO addressDTO;
 
-    @Valid @NotNull
-    private int totalPrice;
-
     @Override
     public String toString() {
         return "OrderRequest{" +
                 "orderItemDTO=" + orderItemDTO.toString() +
                 ", addressDTO=" + addressDTO.toString() +
-                ", totalPrice=" + totalPrice +
                 '}';
     }
 }
