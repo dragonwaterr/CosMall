@@ -1,10 +1,9 @@
 package Midas.cosmeticshop.service;
 
 import Midas.cosmeticshop.dto.payment.*;
-import com.siot.IamportRestClient.IamportClient;
-import com.siot.IamportRestClient.response.IamportResponse;
-import com.siot.IamportRestClient.response.Payment;
 import Midas.cosmeticshop.entity.PaymentHistory;
+import Midas.cosmeticshop.payment.PaymentGatewayClient;
+import Midas.cosmeticshop.payment.PgPayment;
 import Midas.cosmeticshop.repository.PaymentHistoryRepository;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -21,11 +20,11 @@ import java.util.stream.Collectors;
 @Service
 public class PaymentService {
 
-    private final IamportClient iamportClient;
+    private final PaymentGatewayClient paymentGatewayClient;
     private final PaymentHistoryRepository paymentHistoryRepository;
 
-    public PaymentService(IamportClient iamportClient, PaymentHistoryRepository paymentHistoryRepository) {
-        this.iamportClient = iamportClient;
+    public PaymentService(PaymentGatewayClient paymentGatewayClient, PaymentHistoryRepository paymentHistoryRepository) {
+        this.paymentGatewayClient = paymentGatewayClient;
         this.paymentHistoryRepository = paymentHistoryRepository;
     }
 
@@ -97,8 +96,7 @@ public class PaymentService {
     public PaymentHistory confirmPayment(String impUid, String merchantUid, String payMethod, Long orderId) {
         try {
             // 아임포트 서버에서 결제 정보 조회
-            IamportResponse<Payment> iamportResponse = iamportClient.paymentByImpUid(impUid);
-            Payment iamportPayment = iamportResponse.getResponse();
+            PgPayment iamportPayment = paymentGatewayClient.getPayment(impUid);
 
             // 결제 정보 저장 또는 업데이트
             PaymentHistory payment = paymentHistoryRepository.findByImpUid(impUid)
@@ -107,8 +105,8 @@ public class PaymentService {
             payment.setImpUid(impUid);
             payment.setMerchantUid(merchantUid);
             payment.setOrderId(orderId);
-            payment.setAmount(iamportPayment.getAmount().intValue());
-            payment.setStatus(iamportPayment.getStatus());
+            payment.setAmount(iamportPayment.amount().intValue());
+            payment.setStatus(iamportPayment.status());
             payment.setPaymentMethod(payMethod);
 
             return paymentHistoryRepository.save(payment);
@@ -123,10 +121,9 @@ public class PaymentService {
 
     private void verifyPayment(String impUid, Long amount) {
         try {
-            IamportResponse<Payment> iamportResponse = iamportClient.paymentByImpUid(impUid);
-            Payment payment = iamportResponse.getResponse();
+            PgPayment payment = paymentGatewayClient.getPayment(impUid);
 
-            if (payment.getAmount().longValue() != amount) {
+            if (payment.amount().longValue() != amount) {
                 throw new RuntimeException("결제 금액이 일치하지 않습니다.");
             }
         } catch (Exception e) {
