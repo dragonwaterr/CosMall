@@ -1,11 +1,26 @@
 package Midas.cosmeticshop.support;
 
+import Midas.cosmeticshop.entity.GenderType;
+import Midas.cosmeticshop.entity.product.Product;
+import Midas.cosmeticshop.entity.user.Company;
+import Midas.cosmeticshop.entity.user.User;
+import Midas.cosmeticshop.entity.user.UserRole;
+import Midas.cosmeticshop.jwt.JWTUtil;
+import Midas.cosmeticshop.repository.ProductRepository;
+import Midas.cosmeticshop.repository.user.CompanyRepository;
+import Midas.cosmeticshop.repository.user.UserRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.web.client.TestRestTemplate;
 import org.springframework.boot.testcontainers.service.connection.ServiceConnection;
 import org.springframework.context.annotation.Import;
+import org.springframework.http.HttpEntity;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpMethod;
+import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.context.TestPropertySource;
@@ -13,6 +28,10 @@ import org.testcontainers.containers.MySQLContainer;
 
 import java.io.IOException;
 import java.nio.file.Files;
+import java.time.LocalDateTime;
+import java.util.List;
+import java.util.Map;
+import java.util.concurrent.atomic.AtomicLong;
 
 /**
  * 실제 MySQL(Testcontainers) + 내장 서버(랜덤 포트) 위에서 HTTP로 호출하는 통합 테스트의 베이스 클래스.
@@ -59,8 +78,92 @@ public abstract class IntegrationTestSupport {
     @Autowired
     protected FakePaymentGatewayClient fakePaymentGateway;
 
+    @Autowired
+    protected JdbcTemplate jdbcTemplate;
+
+    @Autowired
+    private UserRepository userRepository;
+
+    @Autowired
+    private CompanyRepository companyRepository;
+
+    @Autowired
+    private ProductRepository productRepository;
+
+    @Autowired
+    private JWTUtil jwtUtil;
+
+    private static final AtomicLong SEQUENCE = new AtomicLong();
+
     @BeforeEach
     void resetFakePaymentGateway() {
         fakePaymentGateway.reset();
+    }
+
+    /* 테스트끼리 DB를 공유하므로 UNIQUE 컬럼 값은 매번 새로 만든다 */
+    protected static String unique(String prefix) {
+        return prefix + "_" + System.nanoTime() + "_" + SEQUENCE.incrementAndGet();
+    }
+
+    /* 일반 회원을 저장하고 액세스 토큰을 반환한다 */
+    protected String createUserAndGetToken() {
+        String userId = unique("user");
+        userRepository.save(User.builder()
+            .userId(userId)
+            .password("unused")
+            .role(UserRole.USER)
+            .createdAt(LocalDateTime.now())
+            .username("구매자")
+            .age(20)
+            .genderType(GenderType.NONE)
+            .nickName(userId)
+            .emailAddress(userId + "@test.com")
+            .build());
+        return jwtUtil.createJwt("access", userId, UserRole.USER.name(), 600_000L);
+    }
+
+    /* 판매 기업과 상품을 저장하고 상품 id를 반환한다 */
+    protected Long createProduct(int price, int discountRate) {
+        String companyUserId = unique("company");
+        Company company = companyRepository.save(Company.builder()
+            .userId(companyUserId)
+            .password("unused")
+            .role(UserRole.COMPANY)
+            .createdAt(LocalDateTime.now())
+            .companyName(unique("brand"))
+            .emailAddress(companyUserId + "@test.com")
+            .approved(true)
+            .build());
+        return productRepository.save(Product.builder()
+            .company(company)
+            .categoryId(1)
+            .productName(unique("product"))
+            .price(price)
+            .stock(100)
+            .discountRate(discountRate)
+            .createdAt(LocalDateTime.now())
+            .build()).getId();
+    }
+
+    /* 현재 FE(Order.jsx)와 같은 형태로 주문을 생성하고 주문 id를 반환한다. 단가와 총액은 호출한 쪽이 정한다 */
+    protected Long createOrder(String token, Long productId, int quantity, int unitPrice, int totalPrice) {
+        Map<String, Object> request = Map.of(
+            "orderItemDTO", List.of(Map.of(
+                "productId", productId,
+                "productName", "상품",
+                "quantity", quantity,
+                "price", unitPrice)),
+            "addressDTO", Map.of("city", "서울", "street", "테헤란로 1", "detail", "101호"),
+            "totalPrice", totalPrice);
+        ResponseEntity<Map> response = postJson("/api/orders", token, request);
+        return ((Number) response.getBody().get("orderId")).longValue();
+    }
+
+    @SuppressWarnings("rawtypes")
+    protected ResponseEntity<Map> postJson(String url, String token, Object body) {
+        HttpHeaders headers = new HttpHeaders();
+        headers.setContentType(MediaType.APPLICATION_JSON);
+        headers.setBearerAuth(token);
+        return restTemplate.exchange(url, HttpMethod.POST, new HttpEntity<>(body, headers), Map.class);
     }
 }
