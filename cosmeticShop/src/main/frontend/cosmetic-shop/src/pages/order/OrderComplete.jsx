@@ -111,7 +111,7 @@ function OrderComplete() {
             </div>
             <div>
               <p className="text-gray-600">결제 상태</p>
-              <p className="font-medium">{payment.status === 'COMPLETED' ? '결제 완료' : payment.status}</p>
+              <p className="font-medium">{payment.status === 'paid' ? '결제 완료' : payment.status}</p>
             </div>
             <div>
               <p className="text-gray-600">구매자 정보</p>
