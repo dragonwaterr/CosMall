@@ -1,12 +1,11 @@
 package Midas.cosmeticshop.controller;
 
+import Midas.cosmeticshop.dto.BaseUserDetails;
 import Midas.cosmeticshop.dto.payment.*;
-import com.siot.IamportRestClient.IamportClient;
 import Midas.cosmeticshop.entity.PaymentHistory;
 import Midas.cosmeticshop.service.PaymentService;
-import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.HashMap;
@@ -17,109 +16,50 @@ import java.util.Map;
 @RequestMapping("/api/payments")
 public class PaymentController {
 
-    private final IamportClient iamportClient;
     private final PaymentService paymentService;
 
-    @Autowired
-    public PaymentController(@Value("${iamport.api.key}") String api_key,
-                             @Value("${iamport.api.secret}") String api_secretKey,
-                             PaymentService paymentService) {
-        // 아임포트 관리자에서 발급받은 REST API 키/시크릿 입력
-        this.iamportClient = new IamportClient(api_key, api_secretKey);
+    public PaymentController(PaymentService paymentService) {
         this.paymentService = paymentService;
     }
 
-    // 결제 요청 생성
-    @PostMapping
-    public ResponseEntity<Map<String, Object>> createPayment(@RequestBody PaymentCreateRequest request) {
-        Map<String, Object> response = new HashMap<>();
-        try {
-            PaymentHistory payment = paymentService.createPayment(request);
-            response.put("success", true);
-            response.put("paymentId", payment.getId());
-        } catch (Exception e) {
-            response.put("success", false);
-            response.put("error", e.getMessage());
-        }
-        return ResponseEntity.ok(response);
-    }
-
-    // 카드 결제 처리
+    /*
+     * 결제 확정. 결제창 콜백에서 받은 imp_uid와 주문 id만 받는다.
+     * 금액·상태는 서버가 PG 조회 결과로 판단하므로 요청 값을 쓰지 않는다. 결제 수단별 경로는 기록할 결제 수단만 다르다.
+     */
     @PostMapping("/card")
-    public ResponseEntity<Map<String, Object>> processCardPayment(@RequestBody PaymentProcessRequest request) {
-        Map<String, Object> response = new HashMap<>();
-        try {
-            PaymentHistory payment = paymentService.processCardPayment(request);
-            response.put("success", true);
-            response.put("paymentId", payment.getId());
-        } catch (Exception e) {
-            response.put("success", false);
-            response.put("error", e.getMessage());
-        }
-        return ResponseEntity.ok(response);
+    public ResponseEntity<Map<String, Object>> processCardPayment(
+        @AuthenticationPrincipal BaseUserDetails user, @RequestBody PaymentProcessRequest request) {
+        return confirm(user, request.getOrderId(), request.getImpUid(), "CARD");
     }
 
-    // 계좌이체 처리
     @PostMapping("/bank-transfer")
-    public ResponseEntity<Map<String, Object>> processBankTransfer(@RequestBody PaymentProcessRequest request) {
-        Map<String, Object> response = new HashMap<>();
-        try {
-            PaymentHistory payment = paymentService.processBankTransfer(request);
-            response.put("success", true);
-            response.put("paymentId", payment.getId());
-        } catch (Exception e) {
-            response.put("success", false);
-            response.put("error", e.getMessage());
-        }
-        return ResponseEntity.ok(response);
+    public ResponseEntity<Map<String, Object>> processBankTransfer(
+        @AuthenticationPrincipal BaseUserDetails user, @RequestBody PaymentProcessRequest request) {
+        return confirm(user, request.getOrderId(), request.getImpUid(), "BANK_TRANSFER");
     }
 
-    // 카카오페이 처리
     @PostMapping("/kakao-pay")
-    public ResponseEntity<Map<String, Object>> processKakaoPay(@RequestBody PaymentProcessRequest request) {
+    public ResponseEntity<Map<String, Object>> processKakaoPay(
+        @AuthenticationPrincipal BaseUserDetails user, @RequestBody PaymentProcessRequest request) {
+        return confirm(user, request.getOrderId(), request.getImpUid(), "KAKAO_PAY");
+    }
+
+    @PostMapping("/verify")
+    public ResponseEntity<Map<String, Object>> verifyPayment(
+        @AuthenticationPrincipal BaseUserDetails user, @RequestBody Map<String, String> request) {
+        Long orderId = request.containsKey("order_id") ? Long.valueOf(request.get("order_id")) : null;
+        return confirm(user, orderId, request.get("imp_uid"), request.getOrDefault("pay_method", "card"));
+    }
+
+    // 실패도 HTTP 200 + success:false 로 응답한다 (기존 FE 응답 처리 방식 유지)
+    private ResponseEntity<Map<String, Object>> confirm(BaseUserDetails user, Long orderId, String impUid, String payMethod) {
         Map<String, Object> response = new HashMap<>();
         try {
-            PaymentHistory payment = paymentService.processKakaoPay(request);
+            PaymentHistory payment = paymentService.confirmPayment(user.getUsername(), orderId, impUid, payMethod);
             response.put("success", true);
             response.put("paymentId", payment.getId());
-        } catch (Exception e) {
-            response.put("success", false);
-            response.put("error", e.getMessage());
-        }
-        return ResponseEntity.ok(response);
-    }
-
-    // 결제 완료 처리
-    @PostMapping("/{paymentId}/complete")
-    public ResponseEntity<Map<String, Object>> completePayment(
-        @PathVariable Long paymentId,
-        @RequestBody PaymentCompleteRequest request
-    ) {
-        Map<String, Object> response = new HashMap<>();
-        try {
-            PaymentHistory payment = paymentService.completePayment(paymentId, request);
-            response.put("success", true);
-            response.put("payment", payment);
-        } catch (Exception e) {
-            response.put("success", false);
-            response.put("error", e.getMessage());
-        }
-        return ResponseEntity.ok(response);
-    }
-
-    // 결제 검증
-    @PostMapping("/verify")
-    public ResponseEntity<Map<String, Object>> verifyPayment(@RequestBody Map<String, String> request) {
-        Map<String, Object> response = new HashMap<>();
-        try {
-            String impUid = request.get("imp_uid");
-            String merchantUid = request.get("merchant_uid");
-            String payMethod = request.getOrDefault("pay_method", "card");
-            // orderId는 프론트에서 추가로 넘겨주거나, merchantUid로 매핑 필요
-            Long orderId = request.containsKey("order_id") ? Long.valueOf(request.get("order_id")) : null;
-            PaymentHistory paymentHistory = paymentService.confirmPayment(impUid, merchantUid, payMethod, orderId);
-            response.put("success", true);
-            response.put("payment", paymentHistory);
+            response.put("orderId", payment.getOrderId());
+            response.put("status", payment.getStatus());
         } catch (Exception e) {
             response.put("success", false);
             response.put("error", e.getMessage());

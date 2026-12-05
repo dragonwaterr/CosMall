@@ -17,6 +17,7 @@ function Order() {
     const [loading, setLoading] = useState(true);
     const [showPayment, setShowPayment] = useState(false);
     const [orderId, setOrderId] = useState(null);
+    const [merchantUid, setMerchantUid] = useState(null);
     const [errorMsg, setErrorMsg] = useState("");
     const [orderPrice, setOrderPrice] = useState(0);
     const [selectedAddress, setSelectedAddress] = useState(null);
@@ -95,7 +96,6 @@ function Order() {
                 })),
                 addressDTO: selectedAddress,
                 recipientName: buyerInfo.name,
-                totalPrice: orderPrice,
                 orderStatus: 'PENDING',  // 초기 주문 상태
                 orderDate: new Date().toISOString(),  // 주문 일시
             };
@@ -106,6 +106,9 @@ function Order() {
                 throw new Error('주문 ID를 받지 못했습니다.');
             }
             setOrderId(newOrderId);
+            // 결제창은 서버가 계산한 금액과 발급한 주문 번호로 연다
+            setOrderPrice(res.data.amount);
+            setMerchantUid(res.data.merchantUid);
             setShowPayment(true);
         } catch (e) {
             setErrorMsg('주문 생성에 실패했습니다.');
@@ -237,6 +240,7 @@ function Order() {
                                     {method === 'card' && (
                                         <CardPaymentForToss
                                             orderId={orderId}
+                                            merchantUid={merchantUid}
                                             amount={orderPrice}
                                             orderName={cartItems[0]?.productName}
                                             buyerInfo={buyerInfo}
@@ -247,6 +251,7 @@ function Order() {
                                     {method === 'bank' && (
                                         <BankTransferPayment
                                             orderId={orderId}
+                                            merchantUid={merchantUid}
                                             amount={orderPrice}
                                             orderName={cartItems[0]?.productName}
                                             buyerInfo={buyerInfo}
@@ -257,6 +262,7 @@ function Order() {
                                     {method === 'simple' && (
                                         <EasyPayment
                                             orderId={orderId}
+                                            merchantUid={merchantUid}
                                             amount={orderPrice}
                                             orderName={cartItems[0]?.productName}
                                             buyerInfo={buyerInfo}

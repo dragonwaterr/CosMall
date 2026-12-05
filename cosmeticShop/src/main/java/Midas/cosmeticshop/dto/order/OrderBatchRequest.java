@@ -15,7 +15,4 @@ public class OrderBatchRequest {
 
     @Valid @NotNull
     private AddressDTO addressDTO;
-
-    @Valid @NotNull
-    int totalPrice;
 }

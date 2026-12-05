@@ -2,6 +2,7 @@ package Midas.cosmeticshop.controller;
 
 import Midas.cosmeticshop.dto.BaseUserDetails;
 import Midas.cosmeticshop.dto.order.*;
+import Midas.cosmeticshop.entity.Order;
 import Midas.cosmeticshop.repository.ThumbnailImageRepository;
 import Midas.cosmeticshop.service.OrderService;
 import jakarta.validation.Valid;
@@ -33,12 +34,15 @@ public class OrderController {
     * */
     @PostMapping
     public ResponseEntity<?> createOrder(@Valid @RequestBody OrderRequest orderRequest) {
-        Long orderId = orderService.createSingleOrder(
+        Order order = orderService.createSingleOrder(
             orderRequest.getOrderItemDTO(),
-            orderRequest.getAddressDTO(),
-            orderRequest.getTotalPrice()
+            orderRequest.getAddressDTO()
         );
-        return ResponseEntity.ok().body(Map.of("orderId", orderId));
+        // 결제창은 서버가 계산한 금액과 발급한 주문 번호로 연다
+        return ResponseEntity.ok().body(Map.of(
+            "orderId", order.getId(),
+            "amount", order.getTotalPrice(),
+            "merchantUid", order.getMerchantUid()));
     }
 
     /* 주문 생성 : 장바구니에서 선택한 상품들을 한번에 주문
@@ -48,7 +52,7 @@ public class OrderController {
     cd* */
     @PostMapping("/batch")
     public ResponseEntity<?> createOrders(@Valid @RequestBody OrderBatchRequest orderBatchRequest) {
-        orderService.createOrders(orderBatchRequest.getOrderItemDTOList(), orderBatchRequest.getAddressDTO(), orderBatchRequest.getTotalPrice());
+        orderService.createOrders(orderBatchRequest.getOrderItemDTOList(), orderBatchRequest.getAddressDTO());
         return ResponseEntity.ok().build();
     }
 

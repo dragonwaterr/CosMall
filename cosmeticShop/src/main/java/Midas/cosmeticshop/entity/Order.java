@@ -11,6 +11,7 @@ import lombok.NoArgsConstructor;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.UUID;
 import java.util.stream.Collectors;
 
 @Entity
@@ -30,6 +31,14 @@ public class Order {
 
     @Column(name = "total_price", nullable = false)
     private int totalPrice;
+
+    @Enumerated(EnumType.STRING)
+    @Column(nullable = false, length = 20)
+    private OrderStatus status;
+
+    /* PG 결제창에 넘기는 가맹점 주문 번호. 서버가 발급하고, 결제 확정 때 PG 결제의 merchant_uid와 대조한다 */
+    @Column(name = "merchant_uid", unique = true, length = 64)
+    private String merchantUid;
 
     /* 기존의 Address 연관관계를 제거하고, 주문 당시의 주소 정보를 스냅샷으로 저장
      * 객체 참조의 문제 시나리오 : 주문의 목적지 주소는 User 의 주소가 바뀌더라도 변하면 안됨.
@@ -52,6 +61,8 @@ public class Order {
     public Order makeOrder(User user, OrderDTO dto) {
         this.user = user;
         this.totalPrice = dto.getTotalPrice();
+        this.status = OrderStatus.PENDING_PAYMENT;
+        this.merchantUid = "cosmall_" + UUID.randomUUID().toString().replace("-", "");
         this.orderAddress = new OrderAddress(dto.getCity(), dto.getStreet(), dto.getDetail());
         this.createdAt = LocalDateTime.now();
         return this;

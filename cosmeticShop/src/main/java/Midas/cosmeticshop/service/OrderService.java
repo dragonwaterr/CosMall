@@ -40,25 +40,41 @@ public class OrderService {
     private final UserRepository userRepository;
     private final CompanyRepository companyRepository;
 
+    private static final int SHIPPING_FEE = 2_500;
+    private static final int PROMOTION_PERCENT = 10;
+    private static final int MAX_QUANTITY = 999;
+
+    /* 주문 금액은 상품 가격·할인율·배송비·프로모션으로 서버가 계산한다. 요청의 단가와 총액은 쓰지 않는다 */
     @Transactional
-    public Long createSingleOrder(List<OrderItemDTO> orderItemDTOs, AddressDTO addressDTO, int totalPrice) {
+    public Order createSingleOrder(List<OrderItemDTO> orderItemDTOs, AddressDTO addressDTO) {
         // 사용자 조회
         Authentication auth = SecurityContextHolder.getContext().getAuthentication();
         BaseUserDetails baseUserDetails = (BaseUserDetails) auth.getPrincipal();
         User user = userRepository.findByUserId(baseUserDetails.getUsername())
             .orElseThrow(() -> new RuntimeException("사용자를 찾을 수 없습니다."));
 
+        if (orderItemDTOs == null || orderItemDTOs.isEmpty()) {
+            throw new IllegalArgumentException("주문 상품이 없습니다.");
+        }
+
         // 주문 생성
         Order order = new Order();
         List<OrderItemDTO> calculatedOrderItems = new ArrayList<>();
+        int itemsTotal = 0;
 
         // 각 주문 아이템 처리
         for (OrderItemDTO orderItemDTO : orderItemDTOs) {
+            // 음수 수량을 섞으면 다른 상품 금액을 깎을 수 있다
+            Integer quantity = orderItemDTO.getQuantity();
+            if (quantity == null || quantity < 1 || quantity > MAX_QUANTITY) {
+                throw new IllegalArgumentException("주문 수량이 올바르지 않습니다: " + quantity);
+            }
             Product product = productRepository.findById(orderItemDTO.getProductId())
                 .orElseThrow(() -> new RuntimeException("상품을 찾을 수 없습니다: " + orderItemDTO.getProductId()));
 
             int discountRate = product.getDiscountRate();
-            int discountedPrice = orderItemDTO.getPrice() * (100 - discountRate) / 100;
+            int discountedPrice = product.getPrice() * (100 - discountRate) / 100;
+            itemsTotal = Math.addExact(itemsTotal, Math.multiplyExact(discountedPrice, quantity));
 
             OrderItemDTO calculatedOrderItemDTO = OrderItemDTO.builder()
                 .productId(product.getId())
@@ -76,9 +92,12 @@ public class OrderService {
             order.getOrderItems().add(orderItem);
         }
 
+        int shippingFee = itemsTotal > 0 ? SHIPPING_FEE : 0;
+        int promotion = itemsTotal * PROMOTION_PERCENT / 100;
+
         // OrderDTO 생성
         OrderDTO orderDTO = OrderDTO.builder()
-            .totalPrice(totalPrice)
+            .totalPrice(itemsTotal + shippingFee - promotion)
             .city(addressDTO.getCity())
             .street(addressDTO.getStreet())
             .detail(addressDTO.getDetail())
@@ -88,13 +107,12 @@ public class OrderService {
         order = order.makeOrder(user, orderDTO);
         user.getOrders().add(order);
 
-        Order savedOrder = orderRepository.save(order);
-        return savedOrder.getId();
+        return orderRepository.save(order);
     }
 
     @Transactional
-    public void createOrders(List<OrderItemDTO> orderItemDTOList, AddressDTO addressDTO, int totalPrice) {
-        createSingleOrder(orderItemDTOList, addressDTO, totalPrice);
+    public void createOrders(List<OrderItemDTO> orderItemDTOList, AddressDTO addressDTO) {
+        createSingleOrder(orderItemDTOList, addressDTO);
     }
 
     @Transactional(readOnly = true)

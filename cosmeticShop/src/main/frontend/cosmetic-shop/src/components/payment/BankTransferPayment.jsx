@@ -2,7 +2,7 @@
 import React from 'react';
 import { userAPI } from '../../utils/customAxios';
 
-const BankTransferPayment = ({ orderId, amount, orderName, buyerInfo, onSuccess, onFail }) => {
+const BankTransferPayment = ({ orderId, merchantUid, amount, orderName, buyerInfo, onSuccess, onFail }) => {
     const onClickPayment = () => {
         if (!window.IMP) {
             alert('결제 모듈을 불러오는데 실패했습니다.');
@@ -31,7 +31,7 @@ const BankTransferPayment = ({ orderId, amount, orderName, buyerInfo, onSuccess,
         const paymentData = {
             pg: 'html5_inicis',
             pay_method: 'trans',
-            merchant_uid: `mid_${new Date().getTime()}`,
+            merchant_uid: merchantUid, // 서버가 발급한 주문 번호 (결제 확정 때 서버가 PG 결제와 대조)
             name: orderName || '상품 결제',
             amount: amount,
             buyer_email: buyerInfo.email,
@@ -47,45 +47,17 @@ const BankTransferPayment = ({ orderId, amount, orderName, buyerInfo, onSuccess,
             async function (rsp) {
                 if (rsp.success) {
                     try {
-                        // 결제 정보 생성
-                        const paymentData = {
-                            impUid: rsp.imp_uid,
-                            merchantUid: rsp.merchant_uid,
-                            orderId: orderId,
-                            amount: amount,
-                            paymentMethod: 'BANK_TRANSFER',
-                            paymentStatus: 'PENDING',
-                            buyerName: buyerInfo.name,
-                            buyerEmail: buyerInfo.email
-                        };
-
-                        // 결제 요청 생성
-                        const createResponse = await userAPI.payment.createPayment(paymentData);
-                        
-                        if (!createResponse.data || !createResponse.data.success) {
-                            throw new Error('결제 정보 생성 실패');
-                        }
-
-                        // 계좌이체 결제 처리
+                        // 결제 확정: 금액과 상태는 서버가 PG 조회 결과로 확인한다
                         const response = await userAPI.payment.processBankTransfer({
                             impUid: rsp.imp_uid,
-                            merchantUid: rsp.merchant_uid,
-                            orderId: orderId,
-                            amount: amount,
-                            buyerName: buyerInfo.name,
-                            buyerEmail: buyerInfo.email
+                            orderId: orderId
                         });
 
                         if (response.data && response.data.success) {
-                            // 결제 완료 처리
-                            await userAPI.payment.completePayment(response.data.paymentId, {
-                                status: 'COMPLETED'
-                            });
-                            
                             alert('계좌이체가 완료되었습니다.');
                             if (onSuccess) onSuccess(response.data);
                         } else {
-                            throw new Error(response.data?.message || '계좌이체 처리 실패');
+                            throw new Error(response.data?.error || '계좌이체 처리 실패');
                         }
                     } catch (error) {
                         console.error('계좌이체 처리 중 오류 발생:', error);

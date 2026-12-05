@@ -170,14 +170,8 @@ export const userAPI = {
     },
 
     payment: {
-        // 결제 요청 생성
-        createPayment: (paymentData) => customAxios.post('/api/payments', paymentData),
-
         // 결제 상태 확인
         getPaymentStatus: (orderId) => customAxios.get(`/api/payments/${orderId}`),
-
-        // 결제 완료 처리
-        completePayment: (paymentId, data) => customAxios.post(`/api/payments/${paymentId}/complete`, data),
 
         // 결제 취소
         cancelPayment: (paymentId, reason) => customAxios.post(`/api/payments/${paymentId}/cancel`, {reason}),
